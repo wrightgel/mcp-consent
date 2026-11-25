@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; connect-src https://rzpipaglpddnzazrbyst.supabase.co; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Authorize access</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f7f7f5;
+  --surface: #ffffff;
+  --text: #1c1c1a;
+  --muted: #5c5c57;
+  --border: #d6d6d0;
+  --accent: #1f5fbf;
+  --accent-text: #ffffff;
+  --danger: #8a1f1f;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #161614;
+    --surface: #1f1f1c;
+    --text: #ecece8;
+    --muted: #a3a39c;
+    --border: #3a3a35;
+    --accent: #6ea2f0;
+    --accent-text: #0e0e0c;
+    --danger: #f08a8a;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 24px 16px;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+main {
+  max-width: 28rem;
+  margin: 0 auto;
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+h1 { margin: 0 0 8px; font-size: 1.25rem; }
+p { margin: 0 0 16px; color: var(--muted); }
+[hidden] { display: none !important; }
+dl { margin: 0 0 16px; }
+dt { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+dd { margin: 0 0 12px; overflow-wrap: anywhere; unicode-bidi: isolate; }
+label { display: block; margin-bottom: 4px; font-size: 0.9rem; }
+input[type="email"] {
+  width: 100%;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+button {
+  padding: 10px 16px;
+  font: inherit;
+  cursor: pointer;
+  color: var(--accent-text);
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+}
+button.secondary { color: var(--danger); background: transparent; border-color: var(--border); }
+button:disabled { opacity: 0.5; cursor: wait; }
+#actions { display: flex; gap: 12px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Sign in</h1>
+  <p id="message" role="status">Loading…</p>
+  <dl id="details" hidden>
+    <dt>Application</dt><dd id="d-name"></dd>
+    <dt>Returns to</dt><dd id="d-redirect"></dd>
+    <dt>Access requested</dt><dd id="d-scope"></dd>
+  </dl>
+  <form id="signin" hidden>
+    <label for="email">Email address</label>
+    <input id="email" type="email" autocomplete="email" required>
+    <button id="send" type="submit">Email me a sign-in link</button>
+  </form>
+  <div id="actions" hidden>
+    <button id="approve" type="button">Approve</button>
+    <button id="deny" type="button" class="secondary">Deny</button>
+  </div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
+<script src="config.js"></script>
+<script type="module" src="consent.js"></script>
+</body>
+</html>
