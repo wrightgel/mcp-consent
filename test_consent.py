@@ -1,4 +1,4 @@
-"""Runs the consent page's deno tests from this folder. Exits non-zero if deno is missing."""
+"""Runs the consent page's deno tests from this folder. Skips (exit 0, says so) if deno is missing."""
 import shutil
 import subprocess
 import sys
@@ -10,8 +10,8 @@ HERE = Path(__file__).resolve().parent
 def main() -> int:
     deno = shutil.which("deno")
     if deno is None:
-        print("deno is not installed", file=sys.stderr)
-        return 1
+        print("skipped: deno is not installed", file=sys.stderr)
+        return 0
     return subprocess.run([deno, "test", "--no-remote", "consent_test.js"], cwd=HERE).returncode
 
 

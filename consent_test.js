@@ -1,4 +1,4 @@
-import { boot, clean, CLIENT_OPTIONS, decide, flow, render, safeRedirect, signIn } from "./consent.js";
+import { boot, clean, CLIENT_OPTIONS, configureOrigins, decide, decideEarlier, extraOrigin, flow, render, safeRedirect, signIn } from "./consent.js";
 
 function eq(a, b, msg = "") {
   if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg} expected ${JSON.stringify(b)} got ${JSON.stringify(a)}`);
@@ -284,4 +284,49 @@ Deno.test("boot: a refused decision re-enables the buttons; sign-in is guarded t
   await first;
   eq(s.calls.filter((k) => k[0] === "signInWithOtp").length, 1);
   eq(sdoc.els.get("send").disabled, false);
+});
+
+// hlxsystem T13: claude.ai plus only one extra origin, the one the deploy writes into config.js (allowedOrigins).
+const GROK = "https://callback.example";
+
+Deno.test("allows claude.ai plus only one extra origin from the config", async () => {
+  try {
+    eq(configureOrigins({ allowedOrigins: [GROK] }), ["https://claude.ai", GROK]);
+    eq(safeRedirect(GROK + "/oauth/callback?code=1"), GROK + "/oauth/callback?code=1");
+    eq(safeRedirect("https://claude.ai/api/mcp/auth_callback?code=1"), "https://claude.ai/api/mcp/auth_callback?code=1");
+    for (const r of ["https://other.example/cb", "http://callback.example/cb", "https://evil.callback.example/cb",
+      "https://callback.example.evil.example/cb", "https://callback.example:8443/cb", "https://user@callback.example/cb"]) {
+      eq(safeRedirect(r), null, r);
+    }
+    const c = fakeClient({ result: { redirect_url: GROK + "/cb?code=2" } });
+    const v = await decide(c, "abc", "approve");
+    eq(v.state, "done");
+    eq(v.redirect, GROK + "/cb?code=2");
+    ok(v.text.includes("callback.example"), "names the host it returns to");
+    const e = await decideEarlier(fakeClient(), GROK + "/cb?code=3", "approve");
+    eq(e.redirect, GROK + "/cb?code=3");
+    const old = await flow(fakeClient({ details: { redirect_url: GROK + "/cb?code=4" } }), loc(), top, top);
+    eq(old.state, "consent");
+    eq(old.details.redirect, GROK + "/cb");
+
+    // Two extras: neither is allowed, only claude.ai.
+    eq(configureOrigins({ allowedOrigins: [GROK, "https://second.example"] }), ["https://claude.ai"]);
+    eq(safeRedirect(GROK + "/cb"), null);
+    eq(safeRedirect("https://second.example/cb"), null);
+    // Anything that is not exactly one https origin adds nothing.
+    for (const bad of [["http://callback.example"], [GROK + "/cb"], [GROK + "/"], ["https://*.example"], ["*"],
+      ["https://u:p@callback.example"], [" " + GROK], ["javascript:alert(1)"], [42], [null], [""], [GROK + "#x"],
+      ["https://claude.ai"]]) {
+      eq(configureOrigins({ allowedOrigins: bad }), ["https://claude.ai"], JSON.stringify(bad));
+      eq(safeRedirect("https://callback.example/cb"), null, JSON.stringify(bad));
+    }
+    for (const cfg of [{}, { allowedOrigins: GROK }, { allowedOrigins: {} }, null, undefined]) {
+      eq(configureOrigins(cfg), ["https://claude.ai"], JSON.stringify(cfg));
+    }
+    eq(extraOrigin(GROK), GROK);
+    eq(extraOrigin("https://claude.ai"), null);
+  } finally {
+    configureOrigins({});
+  }
+  eq(safeRedirect(GROK + "/cb"), null, "reset to claude.ai only");
 });

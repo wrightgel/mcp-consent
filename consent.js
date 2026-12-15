@@ -4,7 +4,36 @@
 const ID_RE = /^[A-Za-z0-9_-]{1,200}$/;
 const ALLOWED_ORIGIN = "https://claude.ai";
 const CONFIRM = "If that address can sign in, a link is on its way. Open it in this browser.";
-const GENERIC_ERROR = "Something went wrong. Start again from claude.ai.";
+const GENERIC_ERROR = "Something went wrong. Start again from the application you came from.";
+
+// The return addresses this page follows: claude.ai always, plus at most one extra https origin from the deploy-written
+// config.js (`allowedOrigins`, hlxsystem T13: the origin of the callback Grok Bot showed). Anything else in the config
+// (more than one extra, a path, http, a wildcard, user info, a non-array) adds nothing: only claude.ai stays allowed.
+let ORIGINS = [ALLOWED_ORIGIN];
+
+export function extraOrigin(value) {
+  if (typeof value !== "string" || value.length > 200 || /[\s*]/.test(value)) return null;
+  let u;
+  try {
+    u = new URL(value);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" || u.username || u.password || u.origin !== value) return null;
+  return u.origin === ALLOWED_ORIGIN ? null : u.origin;
+}
+
+// Sets the allowed origins from a config object; returns them. Called once at start with window.HLX_CONFIG.
+export function configureOrigins(config) {
+  const list = config && Array.isArray(config.allowedOrigins) ? config.allowedOrigins : [];
+  const extra = list.length === 1 ? extraOrigin(list[0]) : null;
+  ORIGINS = extra === null ? [ALLOWED_ORIGIN] : [ALLOWED_ORIGIN, extra];
+  return [...ORIGINS];
+}
+
+function hostOf(href) {
+  return new URL(href).host;
+}
 const EARLIER_NAME = "An application you approved before";
 const EARLIER_SCOPE = "Not shown for an earlier approval";
 
@@ -24,7 +53,8 @@ export function safeRedirect(value) {
   } catch {
     return null;
   }
-  return u.origin === ALLOWED_ORIGIN ? u.href : null;
+  if (u.username || u.password) return null;
+  return ORIGINS.includes(u.origin) ? u.href : null;
 }
 
 export function authorizationId(location) {
@@ -44,7 +74,7 @@ function pageUrl(location) {
 export async function flow(client, location, top, self) {
   if (top !== self) return refusal("This page cannot run inside another page.");
   const id = authorizationId(location);
-  if (id === null) return refusal("This sign-in request is missing or invalid. Start again from claude.ai.");
+  if (id === null) return refusal("This sign-in request is missing or invalid. Start again from the application you came from.");
 
   let user = null;
   try {
@@ -75,7 +105,7 @@ export async function flow(client, location, top, self) {
       state: "consent",
       earlier: true,
       pending,
-      text: "You approved this application before. Continue to return to claude.ai.",
+      text: `You approved this application before. Continue to return to ${hostOf(pending)}.`,
       details: {
         name: EARLIER_NAME,
         redirect: clean(u.origin + u.pathname, 500),
@@ -120,7 +150,7 @@ export async function signIn(client, location, email) {
   return { state: "sent", text: CONFIRM, details: null, actions: [] };
 }
 
-// Approve or Deny, then sign out. `redirect` is set only for a claude.ai URL.
+// Approve or Deny, then sign out. `redirect` is set only for a URL on an allowed origin.
 export async function decide(client, id, choice) {
   if (!ID_RE.test(id) || (choice !== "approve" && choice !== "deny")) return refusal(GENERIC_ERROR);
   let res;
@@ -142,14 +172,14 @@ export async function decide(client, id, choice) {
   if (redirect === null) return { ...refusal("The request finished, but the return address was not accepted. Close this page."), redirect: null };
   return {
     state: "done",
-    text: choice === "approve" ? "Approved. Returning to claude.ai." : "Denied. Returning to claude.ai.",
+    text: `${choice === "approve" ? "Approved" : "Denied"}. Returning to ${hostOf(redirect)}.`,
     details: null,
     actions: [],
     redirect,
   };
 }
 // Approve or Deny on an earlier consent: no SDK decision call. Approve signs out, then follows the
-// pending redirect if it passes the claude.ai check; Deny signs out and follows nothing.
+// pending redirect if it passes the origin check; Deny signs out and follows nothing.
 export async function decideEarlier(client, pending, choice) {
   if (choice !== "approve" && choice !== "deny") return refusal(GENERIC_ERROR);
   try {
@@ -160,7 +190,7 @@ export async function decideEarlier(client, pending, choice) {
   if (choice === "deny") return { state: "done", text: "Denied. You can close this page.", details: null, actions: [] };
   const redirect = safeRedirect(pending);
   if (redirect === null) return { ...refusal("The return address was not accepted. Close this page."), redirect: null };
-  return { state: "done", text: "Returning to claude.ai.", details: null, actions: [], redirect };
+  return { state: "done", text: `Returning to ${hostOf(redirect)}.`, details: null, actions: [], redirect };
 }
 
 // Thin renderer: textContent and the hidden flag only.
@@ -227,6 +257,7 @@ export const CLIENT_OPTIONS = { auth: { persistSession: false, flowType: "implic
 // Auto-start in a browser only: needs the config and the supabase-js script from index.html.
 if (typeof document !== "undefined" && globalThis.HLX_CONFIG && globalThis.supabase) {
   const { url, publishableKey } = globalThis.HLX_CONFIG;
+  configureOrigins(globalThis.HLX_CONFIG);
   const client = globalThis.supabase.createClient(url, publishableKey, CLIENT_OPTIONS);
   boot(client, globalThis, document);
 }
