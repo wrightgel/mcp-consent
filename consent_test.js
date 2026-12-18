@@ -19,7 +19,7 @@ function fakeClient({ user = { id: "u" }, details = null, result = null, throws 
     auth: {
       getUser: () => { calls.push(["getUser"]); return Promise.resolve({ data: { user }, error: null }); },
       signInWithOtp: (a) => { calls.push(["signInWithOtp", a]); return Promise.resolve({ data: {}, error: null }); },
-      signOut: () => { calls.push(["signOut"]); return Promise.resolve({ error: null }); },
+      signOut: (o) => { calls.push(["signOut", o]); return Promise.resolve({ error: null }); },
       oauth: {
         getAuthorizationDetails: (id) => {
           calls.push(["getAuthorizationDetails", id]);
@@ -140,7 +140,7 @@ Deno.test("never auto-follows an earlier consent", async () => {
     ok(!bc.calls.some((x) => x[0].startsWith("approve") || x[0].startsWith("deny")), "no decision call");
     await bdoc.getElementById(choice).listeners.click();
     ok(!bc.calls.some((x) => x[0].startsWith("approve") || x[0].startsWith("deny")), "no decision call after click");
-    eq(bc.calls[bc.calls.length - 1], ["signOut"]);
+    eq(bc.calls[bc.calls.length - 1], ["signOut", { scope: "local" }]);
     eq(assigned, choice === "approve" ? [old] : [], choice);
   }
 });
@@ -173,7 +173,7 @@ Deno.test("approve and deny skip the SDK redirect and sign out", async () => {
     const v = await decide(c, "abc", choice);
     eq(v.state, "done");
     eq(c.calls[0][2], { skipBrowserRedirect: true });
-    eq(c.calls[c.calls.length - 1], ["signOut"]);
+    eq(c.calls[c.calls.length - 1], ["signOut", { scope: "local" }]);
     ok(v.redirect.startsWith("https://claude.ai/"));
   }
   const c = fakeClient({ throws: true });
@@ -329,4 +329,21 @@ Deno.test("allows claude.ai plus only one extra origin from the config", async (
     configureOrigins({});
   }
   eq(safeRedirect(GROK + "/cb"), null, "reset to claude.ai only");
+});
+
+Deno.test("every sign-out is local, never global: connectors keep their refresh tokens", async () => {
+  const runs = [];
+  for (const choice of ["approve", "deny"]) {
+    const a = fakeClient(); await decide(a, "abc", choice); runs.push(a);
+    const b = fakeClient(); await decideEarlier(b, "https://claude.ai/api/mcp/auth_callback?code=x", choice); runs.push(b);
+  }
+  const t = fakeClient({ throws: true }); await decide(t, "abc", "approve"); runs.push(t);
+  for (const c of runs) {
+    const outs = c.calls.filter((x) => x[0] === "signOut");
+    ok(outs.length >= 1, "signs out");
+    for (const o of outs) eq(o[1], { scope: "local" });
+  }
+  const src = await Deno.readTextFile(new URL("./consent.js", import.meta.url));
+  ok(!/signOut\(\s*\)/.test(src), "no bare signOut() left");
+  ok(!/scope:\s*["']global["']/.test(src), "no global scope");
 });

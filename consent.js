@@ -11,6 +11,11 @@ const GENERIC_ERROR = "Something went wrong. Start again from the application yo
 // (more than one extra, a path, http, a wildcard, user info, a non-array) adds nothing: only claude.ai stays allowed.
 let ORIGINS = [ALLOWED_ORIGIN];
 
+// Sign out this page's own session only. supabase-js defaults to scope 'global', which revokes the refresh
+// token of every session the user has, every approved connector included (supabase.com/docs/guides/auth/signout,
+// read 2026-12-18): one connector's consent then dropped the others within the hour.
+export const SIGN_OUT = Object.freeze({ scope: "local" });
+
 export function extraOrigin(value) {
   if (typeof value !== "string" || value.length > 200 || /[\s*]/.test(value)) return null;
   let u;
@@ -163,7 +168,7 @@ export async function decide(client, id, choice) {
     res = { error: true };
   }
   try {
-    await client.auth.signOut();
+    await client.auth.signOut(SIGN_OUT);
   } catch {
     // Nothing is persisted; ignore.
   }
@@ -183,7 +188,7 @@ export async function decide(client, id, choice) {
 export async function decideEarlier(client, pending, choice) {
   if (choice !== "approve" && choice !== "deny") return refusal(GENERIC_ERROR);
   try {
-    await client.auth.signOut();
+    await client.auth.signOut(SIGN_OUT);
   } catch {
     // Nothing is persisted; ignore.
   }
